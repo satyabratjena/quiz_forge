@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}QuizForge — Start{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Let's get started</h2>
+  <p class="muted">
+    Pick a textbook and QuizForge writes you 10 fresh multiple-choice questions.
+    We remember what you've been asked, so you never get the same question twice.
+  </p>
+
+  <div id="err" class="error hidden" style="margin-top:1rem"></div>
+
+  <form id="start-form" style="margin-top:1.25rem">
+    <div class="field">
+      <label for="name">Your name</label>
+      <input type="text" id="name" name="name" maxlength="60" required
+             autocomplete="name" placeholder="e.g. Asha" />
+    </div>
+    <div class="field">
+      <label for="class_level">Class</label>
+      <select id="class_level" name="class_level">
+        <option value="9">Class 9</option>
+        <option value="10">Class 10</option>
+      </select>
+    </div>
+    <div class="field">
+      <button type="submit" id="submit">Start studying</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const form = document.getElementById('start-form');
+  const btn = document.getElementById('submit');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideError('err');
+    btn.disabled = true;
+
+    try {
+      await api.post('/api/students', {
+        name: document.getElementById('name').value.trim(),
+        class_level: parseInt(document.getElementById('class_level').value, 10),
+      });
+      window.location.href = '/library';
+    } catch (err) {
+      showError('err', err.message);
+      btn.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

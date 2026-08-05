@@ -1,0 +1,13 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",  # long lines in prompts and SQL read better unwrapped
+    "B008",  # FastAPI's Depends()/File() defaults are the documented idiom
+]
+
+[lint.per-file-ignores]
+"app/main.py" = ["E402"]  # imports must follow load_dotenv()
+"tests/*" = ["B011"]

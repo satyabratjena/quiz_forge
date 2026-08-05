@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}QuizForge — Quiz{% endblock %}
+
+{% block content %}
+<div class="card" id="building">
+  <h2>Writing your questions…</h2>
+  <p class="muted">
+    Ten fresh questions, checked against everything you've already been asked.
+    On a local model this takes a minute.
+  </p>
+  <div class="progress-track"><div class="progress-fill" id="bar"></div></div>
+  <p class="muted" id="progress-text">Starting…</p>
+</div>
+
+<div class="card hidden" id="quiz">
+  <div id="notice" class="notice hidden"></div>
+  <div id="questions"></div>
+  <div style="margin-top:1.5rem; display:flex; gap:0.75rem;">
+    <button id="finish">See my score</button>
+    <button type="button" class="secondary" onclick="location.href='/library'">Back to books</button>
+  </div>
+</div>
+
+<div class="card hidden" id="failed">
+  <div class="error" id="fail-msg"></div>
+  <button type="button" onclick="location.href='/library'">Back to books</button>
+</div>
+
+<style>
+  .q { padding: 1.25rem 0; border-bottom: 1px solid #eef0f4; }
+  .q:first-child { padding-top: 0; }
+  .q:last-of-type { border-bottom: 0; }
+  .q .stem { font-weight: 600; margin-bottom: 0.75rem; }
+  .q .num { color: #9ca3af; margin-right: 0.4rem; }
+  .opt {
+    display: flex; align-items: flex-start; gap: 0.6rem;
+    padding: 0.55rem 0.7rem; border: 1px solid #e5e7eb;
+    border-radius: 0.5rem; margin-bottom: 0.45rem; cursor: pointer;
+  }
+  .opt:hover { background: #f9fafb; }
+  .opt input { margin-top: 0.25rem; }
+  .opt.correct { background: #f0fdf4; border-color: #86efac; }
+  .opt.wrong { background: #fef2f2; border-color: #fca5a5; }
+  .opt.locked { cursor: default; }
+  .feedback { font-size: 0.9rem; margin-top: 0.5rem; color: #374151; line-height: 1.5; }
+  .feedback .page { color: #9ca3af; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const SESSION_ID = "{{ session_id }}";
+  const LETTERS = ['a', 'b', 'c', 'd'];
+  let answered = 0;
+  let totalQuestions = 0;
+
+  async function poll() {
+    let s;
+    try {
+      s = await api.get(`/api/sessions/${SESSION_ID}`);
+    } catch (err) {
+      return fail(err.message);
+    }
+
+    const pct = s.total ? Math.round((s.progress / s.total) * 100) : 0;
+    document.getElementById('bar').style.width = pct + '%';
+    document.getElementById('progress-text').textContent =
+      `${s.progress} of ${s.total} ready`;
+
+    if (s.status === 'pending' || s.status === 'building') {
+      setTimeout(poll, 1500);
+      return;
+    }
+    if (s.status === 'failed') {
+      return fail(s.error || 'Something went wrong building this quiz.');
+    }
+
+    // ready, or partial — partial still has questions worth answering.
+    if (s.status === 'partial' && s.error) {
+      const n = document.getElementById('notice');
+      n.textContent = s.error;
+      n.classList.remove('hidden');
+    }
+    loadQuestions();
+  }
+
+  function fail(message) {
+    document.getElementById('building').classList.add('hidden');
+    document.getElementById('failed').classList.remove('hidden');
+    document.getElementById('fail-msg').textContent = message;
+  }
+
+  async function loadQuestions() {
+    let questions;
+    try {
+      questions = await api.get(`/api/sessions/${SESSION_ID}/questions`);
+    } catch (err) {
+      return fail(err.message);
+    }
+    totalQuestions = questions.length;
+
+    document.getElementById('questions').innerHTML = questions.map((q, i) => `
+      <div class="q" id="q-${q.id}">
+        <div class="stem"><span class="num">${i + 1}.</span>${esc(q.stem)}</div>
+        ${LETTERS.map((L) => `
+          <label class="opt" data-opt="${L}">
+            <input type="radio" name="q${q.id}" value="${L}" />
+            <span><strong>${L.toUpperCase()}.</strong> ${esc(q.options[L])}</span>
+          </label>`).join('')}
+        <div class="feedback hidden"></div>
+      </div>`).join('');
+
+    document.querySelectorAll('.q input[type="radio"]').forEach((input) => {
+      input.addEventListener('change', () => submit(input));
+    });
+
+    document.getElementById('building').classList.add('hidden');
+    document.getElementById('quiz').classList.remove('hidden');
+  }
+
+  async function submit(input) {
+    const wrapper = input.closest('.q');
+    const questionId = parseInt(wrapper.id.slice(2), 10);
+    const fb = wrapper.querySelector('.feedback');
+
+    // Lock the question — one answer each.
+    wrapper.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+    wrapper.querySelectorAll('.opt').forEach((o) => o.classList.add('locked'));
+
+    let res;
+    try {
+      res = await api.post(`/api/sessions/${SESSION_ID}/answers`, {
+        question_id: questionId,
+        choice: input.value,
+      });
+    } catch (err) {
+      fb.textContent = err.message;
+      fb.classList.remove('hidden');
+      return;
+    }
+
+    wrapper.querySelector(`.opt[data-opt="${res.correct_opt}"]`).classList.add('correct');
+    if (!res.is_correct) {
+      wrapper.querySelector(`.opt[data-opt="${input.value}"]`).classList.add('wrong');
+    }
+
+    const page = res.source_page ? ` <span class="page">(page ${res.source_page})</span>` : '';
+    fb.innerHTML = `${res.is_correct ? '✅ Correct.' : '❌ Not quite.'}
+                    ${esc(res.explanation || '')}${page}`;
+    fb.classList.remove('hidden');
+
+    answered += 1;
+    if (answered === totalQuestions) document.getElementById('finish').focus();
+  }
+
+  document.getElementById('finish').addEventListener('click', () => {
+    window.location.href = `/session/${SESSION_ID}/result`;
+  });
+
+  poll();
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+# Secrets — never commit. Contains the Supabase connection string.
+.env
+
+# Student uploads and seeded textbooks
+uploads/
+corpus/
+
+# Removed in favour of pgvector; kept here so old checkouts stay clean
+indexes/
+
+# Local databases
+*.db
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

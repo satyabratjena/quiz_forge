@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}QuizForge — Your books{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Class {{ class_level }} books</h2>
+  <p class="muted">Pick one and we'll write you 10 questions you haven't seen before.</p>
+
+  <div id="err" class="error hidden" style="margin-top:1rem"></div>
+  <div id="books" style="margin-top:1rem">
+    <p class="muted">Loading…</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Upload your own PDF</h2>
+  <p class="muted">Any chapter or notes PDF. Scanned images won't work — we need real text.</p>
+
+  <div id="upload-err" class="error hidden" style="margin-top:1rem"></div>
+
+  <form id="upload-form" style="margin-top:1rem">
+    <div class="field">
+      <label for="file">PDF file</label>
+      <input type="file" id="file" name="file" accept="application/pdf,.pdf" required />
+    </div>
+    <div class="field row">
+      <div>
+        <label for="subject">Subject (optional)</label>
+        <input type="text" id="subject" placeholder="Science" />
+      </div>
+      <div>
+        <label for="chapter">Chapter (optional)</label>
+        <input type="text" id="chapter" placeholder="Ch 8 — Motion" />
+      </div>
+    </div>
+    <div class="field">
+      <button type="submit" id="upload-btn">Upload and index</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .book {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid #eef0f4;
+  }
+  .book:last-child { border-bottom: 0; }
+  .book .title { font-weight: 600; }
+  .book .meta { font-size: 0.8rem; color: #6b7280; }
+  .tag {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em;
+    background: #eef2ff; color: #4338ca; padding: 0.15rem 0.45rem;
+    border-radius: 0.3rem; margin-left: 0.4rem;
+  }
+  .tag.pending { background: #fef3c7; color: #92400e; }
+  .tag.failed { background: #fee2e2; color: #991b1b; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let pollTimer = null;
+
+  function renderBooks(books) {
+    const root = document.getElementById('books');
+    if (!books.length) {
+      root.innerHTML = '<p class="muted">No books yet — upload a PDF below to get started.</p>';
+      return;
+    }
+
+    root.innerHTML = books.map((b) => {
+      const meta = [b.subject, b.chapter].filter(Boolean).join(' · ');
+      let tag = '';
+      if (b.status === 'indexing' || b.status === 'pending') {
+        tag = '<span class="tag pending">indexing…</span>';
+      } else if (b.status === 'failed') {
+        tag = '<span class="tag failed">failed</span>';
+      } else if (b.source === 'seed') {
+        tag = '<span class="tag">textbook</span>';
+      }
+
+      const ready = b.status === 'ready';
+      return `
+        <div class="book">
+          <div>
+            <div class="title">${esc(b.title)}${tag}</div>
+            <div class="meta">${esc(meta || (ready ? b.n_chunks + ' passages' : ''))}
+              ${b.error ? '· ' + esc(b.error) : ''}</div>
+          </div>
+          <button data-doc="${esc(b.id)}" ${ready ? '' : 'disabled'}>Start quiz</button>
+        </div>`;
+    }).join('');
+
+    root.querySelectorAll('button[data-doc]').forEach((btn) => {
+      btn.addEventListener('click', () => startSession(btn));
+    });
+  }
+
+  async function loadBooks() {
+    try {
+      const books = await api.get('/api/documents');
+      renderBooks(books);
+
+      // Keep polling only while something is still being indexed.
+      const busy = books.some((b) => b.status === 'pending' || b.status === 'indexing');
+      clearTimeout(pollTimer);
+      if (busy) pollTimer = setTimeout(loadBooks, 2500);
+    } catch (err) {
+      showError('err', err.message);
+    }
+  }
+
+  async function startSession(btn) {
+    hideError('err');
+    btn.disabled = true;
+    btn.textContent = 'Starting…';
+    try {
+      const session = await api.post('/api/sessions', { doc_id: btn.dataset.doc });
+      window.location.href = `/session/${session.id}`;
+    } catch (err) {
+      showError('err', err.message);
+      btn.disabled = false;
+      btn.textContent = 'Start quiz';
+    }
+  }
+
+  document.getElementById('upload-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideError('upload-err');
+
+    const fileInput = document.getElementById('file');
+    if (!fileInput.files.length) return;
+
+    const btn = document.getElementById('upload-btn');
+    btn.disabled = true;
+    btn.textContent = 'Uploading…';
+
+    const data = new FormData();
+    data.append('file', fileInput.files[0]);
+    data.append('subject', document.getElementById('subject').value);
+    data.append('chapter', document.getElementById('chapter').value);
+
+    try {
+      await api.postForm('/api/documents', data);
+      e.target.reset();
+      loadBooks();
+    } catch (err) {
+      showError('upload-err', err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Upload and index';
+    }
+  });
+
+  loadBooks();
+</script>
+{% endblock %}

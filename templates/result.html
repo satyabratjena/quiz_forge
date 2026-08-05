@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}QuizForge — Your score{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2 id="score">Scoring…</h2>
+  <p class="muted" id="score-note"></p>
+  <div style="margin-top:1.25rem; display:flex; gap:0.75rem;">
+    <button type="button" onclick="location.href='/library'">Another quiz</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Review</h2>
+  <div id="review"><p class="muted">Loading…</p></div>
+</div>
+
+<style>
+  .item { padding: 1.1rem 0; border-bottom: 1px solid #eef0f4; }
+  .item:last-child { border-bottom: 0; }
+  .item .stem { font-weight: 600; margin-bottom: 0.5rem; }
+  .item .num { color: #9ca3af; margin-right: 0.4rem; }
+  .line { font-size: 0.9rem; margin: 0.2rem 0; }
+  .line.right { color: #15803d; }
+  .line.wrong { color: #b91c1c; }
+  .line.skipped { color: #9ca3af; }
+  .why { font-size: 0.88rem; color: #4b5563; margin-top: 0.4rem; line-height: 1.5; }
+  .why .page { color: #9ca3af; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const SESSION_ID = "{{ session_id }}";
+
+  (async () => {
+    let r;
+    try {
+      r = await api.get(`/api/sessions/${SESSION_ID}/result`);
+    } catch (err) {
+      document.getElementById('score').textContent = err.message;
+      document.getElementById('review').innerHTML = '';
+      return;
+    }
+
+    document.getElementById('score').textContent = `You scored ${r.score} / ${r.total}`;
+    if (r.answered < r.total) {
+      document.getElementById('score-note').textContent =
+        `${r.total - r.answered} question(s) left unanswered.`;
+    }
+
+    document.getElementById('review').innerHTML = r.questions.map((q) => {
+      const correctText = `${q.correct_opt.toUpperCase()}. ${esc(q.options[q.correct_opt])}`;
+      let yours;
+      if (!q.chosen_opt) {
+        yours = '<div class="line skipped">You skipped this one.</div>';
+      } else if (q.is_correct) {
+        yours = '<div class="line right">✅ You got this right.</div>';
+      } else {
+        yours = `<div class="line wrong">❌ You chose
+                 ${q.chosen_opt.toUpperCase()}. ${esc(q.options[q.chosen_opt])}</div>`;
+      }
+      const page = q.source_page ? ` <span class="page">(page ${q.source_page})</span>` : '';
+
+      return `
+        <div class="item">
+          <div class="stem"><span class="num">${q.q_index + 1}.</span>${esc(q.stem)}</div>
+          ${yours}
+          <div class="line right">Answer: ${correctText}</div>
+          ${q.explanation ? `<div class="why">${esc(q.explanation)}${page}</div>` : ''}
+        </div>`;
+    }).join('');
+  })();
+</script>
+{% endblock %}
