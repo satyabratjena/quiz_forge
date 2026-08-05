@@ -1,6 +1,6 @@
 # ⚡ QuizForge
 
-[![CI](https://github.com/USER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/USER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/satyabratjena/quiz_forge/actions/workflows/ci.yml/badge.svg)](https://github.com/satyabratjena/quiz_forge/actions/workflows/ci.yml)
 
 **A study tool for CBSE Class 9 and 10.** A student picks a textbook chapter and gets
 10 multiple-choice questions generated from it — and across every session they ever
@@ -12,8 +12,6 @@ whatever the model happens to remember.
 
 Runs entirely on free infrastructure: **Ollama** on your own machine for the model,
 **Supabase's free tier** for storage and vector search.
-
-> Replace `USER/REPO` in the badge above with your GitHub path once you've pushed.
 
 ---
 
